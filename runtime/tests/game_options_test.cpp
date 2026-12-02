@@ -44,8 +44,13 @@ unsigned long processId() {
 void setUnreplaceable(const std::filesystem::path& path, bool on) {
 #if defined(_WIN32)
     SetFileAttributesW(path.c_str(), on ? FILE_ATTRIBUTE_READONLY : FILE_ATTRIBUTE_NORMAL);
-#else
+#elif defined(__APPLE__)
     chflags(path.c_str(), on ? UF_IMMUTABLE : 0);
+#else
+    // Linux's immutable attribute needs CAP_LINUX_IMMUTABLE; a directory without write permission refuses a
+    // rename onto any name in it, which is what the tests need.
+    std::filesystem::permissions(path.parent_path(), std::filesystem::perms::owner_write,
+                                 on ? std::filesystem::perm_options::remove : std::filesystem::perm_options::add);
 #endif
 }
 
@@ -452,7 +457,12 @@ void testWriteFileAtomic() {
     const auto blocked = sshd::writeFileAtomic(target, "third\n");
     CHECK(!blocked.has_value());
     if (!blocked) {
+#if defined(__linux__)
+        // The Linux stand-in (a read-only directory) already refuses the temp file.
+        CHECK(blocked.error().find("cannot create") != std::string::npos);
+#else
         CHECK(blocked.error().find("cannot replace") != std::string::npos);
+#endif
     }
     CHECK(readFile(target) == "second \xE3\x82\xB2\r\n");
     CHECK(!stdfs::exists(temp));

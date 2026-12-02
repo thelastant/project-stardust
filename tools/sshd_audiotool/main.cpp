@@ -36,6 +36,8 @@
 #include "audio/wasapi_output.h"
 #elif defined(__APPLE__)
 #include "audio/coreaudio_output.h"
+#else
+#include "audio/sdl_output.h"
 #endif
 #include "audio/wav_file.h"
 #include "core/sleeper.h"
@@ -49,8 +51,10 @@ namespace {
 // How the usage text names the host's audio API; the option value is sshd::kHostAudioOutput.
 #if defined(_WIN32)
 constexpr std::string_view kHostAudioApi = "WASAPI";
-#else
+#elif defined(__APPLE__)
 constexpr std::string_view kHostAudioApi = "CoreAudio";
+#else
+constexpr std::string_view kHostAudioApi = "SDL";
 #endif
 
 struct Subcommand {
@@ -172,8 +176,10 @@ bool parseOutputName(std::string_view text, std::string_view& output) {
 std::unique_ptr<sshd::AudioOutput> makeHostOutput() {
 #if defined(_WIN32)
     return sshd::makeWasapiOutput();
-#else
+#elif defined(__APPLE__)
     return sshd::makeCoreAudioOutput();
+#else
+    return sshd::makeSdlAudioOutput();
 #endif
 }
 

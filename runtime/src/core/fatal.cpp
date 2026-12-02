@@ -253,6 +253,10 @@ std::filesystem::path executableDirectory() {
     std::error_code ec;
     const std::filesystem::path resolved = std::filesystem::weakly_canonical(buffer, ec);
     return (ec ? std::filesystem::path(buffer) : resolved).parent_path();
+#elif defined(__linux__)
+    std::error_code ec;
+    const std::filesystem::path self = std::filesystem::read_symlink("/proc/self/exe", ec);
+    return ec ? std::filesystem::path{} : self.parent_path();
 #else
 #error "executableDirectory: unsupported platform"
 #endif

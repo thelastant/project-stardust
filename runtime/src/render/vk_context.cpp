@@ -16,6 +16,9 @@
 #if defined(__APPLE__)
 #include <dlfcn.h>
 #endif
+#if defined(__linux__)
+#include "render/vk_window.h"
+#endif
 
 // VkPhysicalDevicePortabilitySubsetFeaturesKHR lives in the beta header, which vulkan.h only pulls in
 // under VK_ENABLE_BETA_EXTENSIONS; defining that for volk would drag in the beta function tables. Its
@@ -680,13 +683,23 @@ std::unique_ptr<VkContext> createVkContext(const VkContextOptions& options, std:
     }
 #endif
     if (options.window) {
+#if defined(__linux__)
+        std::string surface_error;
+        const std::vector<const char*> surface_names = hostSurfaceExtensions(surface_error);
+        if (surface_names.empty()) {
+            error = surface_error.empty() ? "no Vulkan surface extensions for this window system" : surface_error;
+            return nullptr;
+        }
+#else
 #if defined(__APPLE__)
         const char* const platform_surface = "VK_EXT_metal_surface";
 #else
         const char* const platform_surface = "VK_KHR_win32_surface";
 #endif
         // Literal names: the platform headers that define the surface macros are not included here.
-        for (const char* name : {VK_KHR_SURFACE_EXTENSION_NAME, platform_surface}) {
+        const std::vector<const char*> surface_names = {VK_KHR_SURFACE_EXTENSION_NAME, platform_surface};
+#endif
+        for (const char* name : surface_names) {
             if (!hasName(available, name)) {
                 error = std::format("instance extension {} is missing", name);
                 return nullptr;

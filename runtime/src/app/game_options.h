@@ -30,6 +30,8 @@ namespace sshd {
 inline constexpr std::string_view kHostAudioOutput = "wasapi";
 #elif defined(__APPLE__)
 inline constexpr std::string_view kHostAudioOutput = "coreaudio";
+#elif defined(__linux__)
+inline constexpr std::string_view kHostAudioOutput = "sdl";
 #else
 #error "no host audio output for this platform"
 #endif

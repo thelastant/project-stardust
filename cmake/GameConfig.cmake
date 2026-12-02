@@ -56,6 +56,12 @@ function(sshd_game_config_write)
     list(APPEND keys libsre)
     set(source_libsre "${SSHD_INPUTS_DIR}/libsre.reloc.elf")
   endif()
+  if(LINUX)
+    # Portable like the packaged Windows build: the shader cache lives next to the executable instead of
+    # under the directory the game is started from.
+    list(APPEND keys shader_cache)
+    set(source_shader_cache "${config_dir}/cache/shaders")
+  endif()
 
   if(EXISTS "${config_file}")
     file(READ "${config_file}" existing_text)

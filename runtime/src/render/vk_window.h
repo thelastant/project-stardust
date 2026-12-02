@@ -89,6 +89,12 @@ void runWithHostEventLoop(std::function<void()> body, bool user_interface);
 // Windows: no-op (the window has its own thread).
 void pumpHostEvents();
 
+#if defined(__linux__)
+// The instance extensions a window surface needs (from SDL's video driver: Wayland or X11). Empty with
+// `error` set when video cannot start.
+std::vector<const char*> hostSurfaceExtensions(std::string& error);
+#endif
+
 struct PresenterOptions {
     // Called on the UI thread when the user closes the window (on macOS also for Cmd+Q). The window is not
     // destroyed by it.

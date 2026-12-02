@@ -28,9 +28,11 @@
 #define WIN32_LEAN_AND_MEAN
 #endif
 #include <windows.h>
-#else
+#elif defined(__APPLE__)
 #include <mach-o/dyld.h>
 
+#include <cstring>
+#else
 #include <cstring>
 #endif
 
@@ -1304,6 +1306,9 @@ std::filesystem::path exePath() {
     wchar_t buf[MAX_PATH];
     const DWORD n = GetModuleFileNameW(nullptr, buf, MAX_PATH);
     return std::filesystem::path(std::wstring(buf, n));
+#elif defined(__linux__)
+    std::error_code ec;
+    return std::filesystem::read_symlink("/proc/self/exe", ec);
 #else
     std::uint32_t size = 0;
     _NSGetExecutablePath(nullptr, &size);  // fails and reports the needed size
@@ -1320,6 +1325,8 @@ std::filesystem::path latinOnlySystemFont() {
     wchar_t windir[MAX_PATH];
     const UINT windir_len = GetWindowsDirectoryW(windir, MAX_PATH);
     return windir_len > 0 ? std::filesystem::path(windir) / "Fonts" / "arial.ttf" : std::filesystem::path();
+#elif defined(__linux__)
+    return "/usr/share/fonts/liberation/LiberationSans-Regular.ttf";
 #else
     return "/System/Library/Fonts/Supplemental/Arial.ttf";
 #endif

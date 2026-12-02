@@ -82,6 +82,16 @@ function(sshd_input_add)
     endif()
   endif()
 
+  if(LINUX)
+    find_package(SDL3 REQUIRED CONFIG)
+    add_library(sshd_input_sdl STATIC runtime/src/input/sdl_gamepad_backend.cpp)
+    target_compile_options(sshd_input_sdl PRIVATE ${SSHD_ARCH_FLAGS} -Wall -Wextra)
+    target_link_libraries(sshd_input_sdl PUBLIC sshd_runtime_core PRIVATE SDL3::SDL3)
+    if(TARGET sshd_game)
+      target_link_libraries(sshd_game PRIVATE sshd_input_sdl)
+    endif()
+  endif()
+
   # Pure core code behind the GamepadBackend interface; no GameInput or Windows.
   add_executable(sshd_input_core_tests runtime/tests/input_core_test.cpp)
   target_compile_options(sshd_input_core_tests PRIVATE ${SSHD_ARCH_FLAGS} -Wall -Wextra)

@@ -15,7 +15,7 @@ if(NOT CMAKE_CXX_COMPILER_FRONTEND_VARIANT STREQUAL "GNU")
     "SSHD: clang GNU-style driver required, got frontend '${CMAKE_CXX_COMPILER_FRONTEND_VARIANT}'")
 endif()
 
-if(NOT WIN32 AND NOT APPLE)
+if(NOT WIN32 AND NOT APPLE AND NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
   message(FATAL_ERROR "SSHD: unsupported platform ${CMAKE_SYSTEM_NAME}")
 endif()
 

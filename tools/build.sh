@@ -6,7 +6,7 @@
 #        [--generated-dir <dir>] [--game-dir <dir>] [--eboot-bin <file>] [--pup <file>]
 #        [--rpcs3-crypto-dir <dir>] [--llvm-prefix <dir>]
 #
-# The preset defaults to macos-debug on Darwin and is required elsewhere. --llvm-prefix is exported
+# The preset defaults to macos-debug on Darwin, linux-release on Linux, and is required elsewhere. --llvm-prefix is exported
 # as SSHD_LLVM_PREFIX for the toolchain file.
 #
 # Exit codes: the exit code of the failing command, 1 for a failed check of this script, 2 for a
@@ -117,6 +117,8 @@ done
 if [ -z "$preset" ]; then
     if [ "$(uname -s)" = Darwin ]; then
         preset=macos-debug
+    elif [ "$(uname -s)" = Linux ]; then
+        preset=linux-release
     else
         usage_error "--preset is required"
     fi

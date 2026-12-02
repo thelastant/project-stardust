@@ -1,6 +1,10 @@
 {
   "version": 6,
-  "cmakeMinimumRequired": { "major": 3, "minor": 29, "patch": 0 },
+  "cmakeMinimumRequired": {
+    "major": 3,
+    "minor": 29,
+    "patch": 0
+  },
   "configurePresets": [
     {
       "name": "clang-ninja",
@@ -22,34 +26,66 @@
       "generator": "Ninja",
       "binaryDir": "${sourceDir}/build/${presetName}",
       "toolchainFile": "${sourceDir}/cmake/toolchains/macos-homebrew-llvm.cmake",
-      "cacheVariables": { "CMAKE_EXPORT_COMPILE_COMMANDS": "ON" },
-      "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Darwin" }
+      "cacheVariables": {
+        "CMAKE_EXPORT_COMPILE_COMMANDS": "ON"
+      },
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Darwin"
+      }
+    },
+    {
+      "name": "linux-clang",
+      "hidden": true,
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/${presetName}",
+      "cacheVariables": {
+        "CMAKE_C_COMPILER": "clang",
+        "CMAKE_CXX_COMPILER": "clang++",
+        "CMAKE_LINKER_TYPE": "LLD",
+        "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
+        "SSHD_ENABLE_DLSS": "OFF"
+      },
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Linux"
+      }
     },
     {
       "name": "debug",
       "inherits": "clang-ninja",
       "displayName": "Debug",
-      "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug" }
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug"
+      }
     },
     {
       "name": "release",
       "inherits": "clang-ninja",
       "displayName": "Release",
-      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" }
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release"
+      }
     },
     {
       "name": "setup-release",
       "inherits": "release",
       "displayName": "CLI Release (separate build directory)",
       "binaryDir": "${sourceDir}/build/setup-release",
-      "cacheVariables": { "SSHD_ENABLE_DLSS": "OFF" }
+      "cacheVariables": {
+        "SSHD_ENABLE_DLSS": "OFF"
+      }
     },
     {
       "name": "pgo-generate",
       "inherits": "release",
       "displayName": "Release (LLVM PGO training)",
       "binaryDir": "${sourceDir}/build/pgo-generate",
-      "cacheVariables": { "SSHD_PGO_GENERATE": "ON" }
+      "cacheVariables": {
+        "SSHD_PGO_GENERATE": "ON"
+      }
     },
     {
       "name": "pgo-use",
@@ -73,50 +109,205 @@
       "name": "release-wwoff",
       "inherits": "release",
       "displayName": "Release, RSX write watch off",
-      "cacheVariables": { "SSHD_RSX_WRITE_WATCH": "OFF" }
+      "cacheVariables": {
+        "SSHD_RSX_WRITE_WATCH": "OFF"
+      }
     },
     {
       "name": "macos-debug",
       "inherits": "macos-clang",
       "displayName": "macOS Debug",
-      "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug" }
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug"
+      }
     },
     {
       "name": "macos-release",
       "inherits": "macos-clang",
       "displayName": "macOS Release",
-      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" }
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release"
+      }
+    },
+    {
+      "name": "linux-debug",
+      "inherits": "linux-clang",
+      "displayName": "Linux Debug",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug"
+      }
+    },
+    {
+      "name": "linux-release",
+      "inherits": "linux-clang",
+      "displayName": "Linux Release",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release"
+      }
     }
   ],
   "buildPresets": [
-    { "name": "debug", "configurePreset": "debug" },
-    { "name": "release", "configurePreset": "release" },
-    { "name": "setup-release", "configurePreset": "setup-release" },
-    { "name": "pgo-generate", "configurePreset": "pgo-generate" },
-    { "name": "pgo-use", "configurePreset": "pgo-use" },
-    { "name": "profile", "configurePreset": "profile" },
-    { "name": "release-wwoff", "configurePreset": "release-wwoff" },
-    { "name": "macos-debug", "configurePreset": "macos-debug" },
-    { "name": "macos-release", "configurePreset": "macos-release" }
+    {
+      "name": "debug",
+      "configurePreset": "debug"
+    },
+    {
+      "name": "release",
+      "configurePreset": "release"
+    },
+    {
+      "name": "setup-release",
+      "configurePreset": "setup-release"
+    },
+    {
+      "name": "pgo-generate",
+      "configurePreset": "pgo-generate"
+    },
+    {
+      "name": "pgo-use",
+      "configurePreset": "pgo-use"
+    },
+    {
+      "name": "profile",
+      "configurePreset": "profile"
+    },
+    {
+      "name": "release-wwoff",
+      "configurePreset": "release-wwoff"
+    },
+    {
+      "name": "macos-debug",
+      "configurePreset": "macos-debug"
+    },
+    {
+      "name": "macos-release",
+      "configurePreset": "macos-release"
+    },
+    {
+      "name": "linux-debug",
+      "configurePreset": "linux-debug"
+    },
+    {
+      "name": "linux-release",
+      "configurePreset": "linux-release"
+    }
   ],
   "testPresets": [
-    { "name": "debug", "configurePreset": "debug", "output": { "outputOnFailure": true },
-      "filter": { "exclude": { "label": "^(run|dumps|eboot)$" } } },
-    { "name": "release", "configurePreset": "release", "output": { "outputOnFailure": true },
-      "filter": { "exclude": { "label": "^(run|dumps|eboot)$" } } },
-    { "name": "setup-release", "configurePreset": "setup-release", "output": { "outputOnFailure": true },
-      "filter": { "exclude": { "label": "^(run|dumps|eboot)$" } } },
-    { "name": "pgo-generate", "configurePreset": "pgo-generate", "output": { "outputOnFailure": true },
-      "filter": { "exclude": { "label": "^(run|dumps|eboot)$" } } },
-    { "name": "pgo-use", "configurePreset": "pgo-use", "output": { "outputOnFailure": true },
-      "filter": { "exclude": { "label": "^(run|dumps|eboot)$" } } },
-    { "name": "profile", "configurePreset": "profile", "output": { "outputOnFailure": true },
-      "filter": { "exclude": { "label": "^(run|dumps|eboot)$" } } },
-    { "name": "release-wwoff", "configurePreset": "release-wwoff", "output": { "outputOnFailure": true },
-      "filter": { "exclude": { "label": "^(run|dumps|eboot)$" } } },
-    { "name": "macos-debug", "configurePreset": "macos-debug", "output": { "outputOnFailure": true },
-      "filter": { "exclude": { "label": "^(run|dumps|eboot)$" } } },
-    { "name": "macos-release", "configurePreset": "macos-release", "output": { "outputOnFailure": true },
-      "filter": { "exclude": { "label": "^(run|dumps|eboot)$" } } }
+    {
+      "name": "debug",
+      "configurePreset": "debug",
+      "output": {
+        "outputOnFailure": true
+      },
+      "filter": {
+        "exclude": {
+          "label": "^(run|dumps|eboot)$"
+        }
+      }
+    },
+    {
+      "name": "release",
+      "configurePreset": "release",
+      "output": {
+        "outputOnFailure": true
+      },
+      "filter": {
+        "exclude": {
+          "label": "^(run|dumps|eboot)$"
+        }
+      }
+    },
+    {
+      "name": "setup-release",
+      "configurePreset": "setup-release",
+      "output": {
+        "outputOnFailure": true
+      },
+      "filter": {
+        "exclude": {
+          "label": "^(run|dumps|eboot)$"
+        }
+      }
+    },
+    {
+      "name": "pgo-generate",
+      "configurePreset": "pgo-generate",
+      "output": {
+        "outputOnFailure": true
+      },
+      "filter": {
+        "exclude": {
+          "label": "^(run|dumps|eboot)$"
+        }
+      }
+    },
+    {
+      "name": "pgo-use",
+      "configurePreset": "pgo-use",
+      "output": {
+        "outputOnFailure": true
+      },
+      "filter": {
+        "exclude": {
+          "label": "^(run|dumps|eboot)$"
+        }
+      }
+    },
+    {
+      "name": "profile",
+      "configurePreset": "profile",
+      "output": {
+        "outputOnFailure": true
+      },
+      "filter": {
+        "exclude": {
+          "label": "^(run|dumps|eboot)$"
+        }
+      }
+    },
+    {
+      "name": "release-wwoff",
+      "configurePreset": "release-wwoff",
+      "output": {
+        "outputOnFailure": true
+      },
+      "filter": {
+        "exclude": {
+          "label": "^(run|dumps|eboot)$"
+        }
+      }
+    },
+    {
+      "name": "macos-debug",
+      "configurePreset": "macos-debug",
+      "output": {
+        "outputOnFailure": true
+      },
+      "filter": {
+        "exclude": {
+          "label": "^(run|dumps|eboot)$"
+        }
+      }
+    },
+    {
+      "name": "macos-release",
+      "configurePreset": "macos-release",
+      "output": {
+        "outputOnFailure": true
+      },
+      "filter": {
+        "exclude": {
+          "label": "^(run|dumps|eboot)$"
+        }
+      }
+    },
+    {
+      "name": "linux-debug",
+      "configurePreset": "linux-debug"
+    },
+    {
+      "name": "linux-release",
+      "configurePreset": "linux-release"
+    }
   ]
 }

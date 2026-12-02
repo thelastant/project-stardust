@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <atomic>
 #include <cerrno>
+#include <cstdlib>
+#include <cstring>
 #include <csignal>
 #include <dlfcn.h>
 #include <filesystem>
@@ -20,6 +22,8 @@
 #if defined(__APPLE__)
 #include <mach/mach.h>
 #include <mach/mach_vm.h>
+#elif defined(__linux__)
+#include <fcntl.h>
 #endif
 
 namespace sshd::host {
@@ -56,6 +60,14 @@ FaultAccess accessFromContext(void* context) {
            : (err & (1u << 1)) != 0 ? FaultAccess::Write
                                     : FaultAccess::Read;
 }
+#elif defined(__linux__) && defined(__x86_64__)
+FaultAccess accessFromContext(void* context) {
+    // Page-fault error code: bit 1 is set for a write, bit 4 for an instruction fetch.
+    const auto err = static_cast<std::uint64_t>(static_cast<ucontext_t*>(context)->uc_mcontext.gregs[REG_ERR]);
+    return (err & (1u << 4)) != 0   ? FaultAccess::Execute
+           : (err & (1u << 1)) != 0 ? FaultAccess::Write
+                                    : FaultAccess::Read;
+}
 #else
 FaultAccess accessFromContext(void*) { return FaultAccess::Read; }
 #endif
@@ -67,6 +79,8 @@ std::uintptr_t instructionFromContext(void* context) {
 #elif defined(__APPLE__) && defined(__x86_64__)
     return static_cast<std::uintptr_t>(
         static_cast<ucontext_t*>(context)->uc_mcontext->__ss.__rip);
+#elif defined(__linux__) && defined(__x86_64__)
+    return static_cast<std::uintptr_t>(static_cast<ucontext_t*>(context)->uc_mcontext.gregs[REG_RIP]);
 #else
     (void)context;
     return 0;
@@ -74,7 +88,7 @@ std::uintptr_t instructionFromContext(void* context) {
 }
 
 std::string instructionLocation(std::uintptr_t address) {
-#if defined(__APPLE__)
+#if defined(__APPLE__) || defined(__linux__)
     Dl_info info{};
     if (address != 0 && dladdr(reinterpret_cast<void*>(address), &info) != 0 &&
         info.dli_fname != nullptr && info.dli_fbase != nullptr) {
@@ -95,6 +109,20 @@ bool isStackOverflow(std::uintptr_t address) {
     const auto high = reinterpret_cast<std::uintptr_t>(pthread_get_stackaddr_np(self));
     const std::uintptr_t low = high - pthread_get_stacksize_np(self);
     return address < low && address >= low - kStackOverflowWindow;
+#elif defined(__linux__)
+    // Cached per thread: pthread_getattr_np allocates and reads /proc for the main thread.
+    thread_local std::uintptr_t low = [] {
+        pthread_attr_t attr;
+        void* stack_addr = nullptr;
+        std::size_t stack_size = 0;
+        if (pthread_getattr_np(pthread_self(), &attr) != 0) {
+            return std::uintptr_t{0};
+        }
+        pthread_attr_getstack(&attr, &stack_addr, &stack_size);
+        pthread_attr_destroy(&attr);
+        return reinterpret_cast<std::uintptr_t>(stack_addr);
+    }();
+    return low != 0 && address < low && address >= low - kStackOverflowWindow;
 #else
 #error "host_memory_posix.cpp: isStackOverflow has no implementation for this platform"
 #endif
@@ -127,6 +155,51 @@ bool queryRegion(std::uintptr_t address, vm_prot_t& protection, std::uintptr_t& 
     protection = info.protection;
     region_end = static_cast<std::uintptr_t>(start + size);
     return true;
+}
+#elif defined(__linux__)
+// Protection (bit 0 read, bit 1 write, bit 2 execute) of the mapping holding `address`, from
+// /proc/self/maps; false when the address is unmapped. Uses no heap so it is usable on fatal paths.
+bool queryRegion(std::uintptr_t address, unsigned& protection, std::uintptr_t& region_end) {
+    const int fd = open("/proc/self/maps", O_RDONLY | O_CLOEXEC);
+    if (fd < 0) {
+        return false;
+    }
+    char buffer[8192];
+    std::size_t filled = 0;
+    bool found = false;
+    for (;;) {
+        const ssize_t got = read(fd, buffer + filled, sizeof(buffer) - 1 - filled);
+        if (got <= 0) {
+            break;
+        }
+        filled += static_cast<std::size_t>(got);
+        buffer[filled] = '\0';
+        char* line = buffer;
+        char* newline;
+        while ((newline = static_cast<char*>(
+                        std::memchr(line, '\n', filled - static_cast<std::size_t>(line - buffer)))) != nullptr) {
+            *newline = '\0';
+            char* cursor = line;
+            const std::uintptr_t begin = std::strtoull(cursor, &cursor, 16);
+            const std::uintptr_t end = std::strtoull(cursor + 1, &cursor, 16);
+            if (address >= begin && address < end) {
+                const char* perms = cursor + 1;
+                protection = (perms[0] == 'r' ? 1u : 0u) | (perms[1] == 'w' ? 2u : 0u) | (perms[2] == 'x' ? 4u : 0u);
+                region_end = end;
+                found = true;
+                break;
+            }
+            line = newline + 1;
+        }
+        if (found) {
+            break;
+        }
+        const std::size_t rest = filled - static_cast<std::size_t>(line - buffer);
+        std::memmove(buffer, line, rest);
+        filled = rest;
+    }
+    close(fd);
+    return found;
 }
 #endif
 
@@ -179,22 +252,35 @@ PageState queryPage(const void* address) {
         return PageState::Free;
     }
     return protection == VM_PROT_NONE ? PageState::Reserved : PageState::Committed;
+#elif defined(__linux__)
+    unsigned protection;
+    std::uintptr_t region_end;
+    if (!queryRegion(reinterpret_cast<std::uintptr_t>(address), protection, region_end)) {
+        return PageState::Free;
+    }
+    return protection == 0 ? PageState::Reserved : PageState::Committed;
 #else
 #error "host_memory_posix.cpp: queryPage has no implementation for this platform"
 #endif
 }
 
 bool readable(const void* address, std::size_t bytes) {
-#if defined(__APPLE__)
+#if defined(__APPLE__) || defined(__linux__)
     const auto begin = reinterpret_cast<std::uintptr_t>(address);
     const std::uintptr_t end = begin + std::max<std::size_t>(bytes, 1);
     if (end < begin) {
         return false;
     }
     for (std::uintptr_t at = begin; at < end;) {
+#if defined(__APPLE__)
         vm_prot_t protection;
+        constexpr unsigned kRead = VM_PROT_READ;
+#else
+        unsigned protection;
+        constexpr unsigned kRead = 1;
+#endif
         std::uintptr_t region_end;
-        if (!queryRegion(at, protection, region_end) || (protection & VM_PROT_READ) == 0) {
+        if (!queryRegion(at, protection, region_end) || (protection & kRead) == 0) {
             return false;
         }
         at = region_end;

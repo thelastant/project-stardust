@@ -12,9 +12,13 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
-#else
+#elif defined(__APPLE__)
 #include <pthread.h>
 #include <pthread/qos.h>
+#else
+#include <sys/resource.h>
+#include <unistd.h>
+#include <cerrno>
 #endif
 
 namespace sshd {
@@ -34,6 +38,12 @@ bool setCurrentPriority(int priority, long& error) {
     if (SetThreadPriority(GetCurrentThread(), priority)) return true;
     error = static_cast<long>(GetLastError());
     return false;
+#elif defined(__linux__)
+    // Linux: a per-thread nice value. Lowering it below 0 needs CAP_SYS_NICE or an RLIMIT_NICE
+    // allowance; without one the call fails and the thread keeps the default priority.
+    if (setpriority(PRIO_PROCESS, static_cast<id_t>(gettid()), priority) == 0) return true;
+    error = errno;
+    return false;
 #else
     const int result = pthread_set_qos_class_self_np(static_cast<qos_class_t>(priority), 0);
     error = result;
@@ -50,6 +60,8 @@ bool hostPrioritiesEnabled() { return g_enabled.load(std::memory_order_relaxed);
 int hostThreadPriorityOf(HostThreadRole role) {
 #if defined(_WIN32)
     return role == HostThreadRole::AudioEngine ? THREAD_PRIORITY_TIME_CRITICAL : THREAD_PRIORITY_HIGHEST;
+#elif defined(__linux__)
+    return role == HostThreadRole::AudioEngine ? -10 : -5;
 #else
     return role == HostThreadRole::AudioEngine ? QOS_CLASS_USER_INTERACTIVE : QOS_CLASS_USER_INITIATED;
 #endif
@@ -58,6 +70,9 @@ int hostThreadPriorityOf(HostThreadRole role) {
 int currentHostThreadPriority() {
 #if defined(_WIN32)
     return GetThreadPriority(GetCurrentThread());
+#elif defined(__linux__)
+    errno = 0;
+    return getpriority(PRIO_PROCESS, static_cast<id_t>(gettid()));
 #else
     return static_cast<int>(qos_class_self());
 #endif

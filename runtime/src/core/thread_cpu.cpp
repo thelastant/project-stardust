@@ -11,10 +11,14 @@
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
-#else
+#elif defined(__APPLE__)
 #include <mach/mach.h>
 #include <pthread.h>
 #include <time.h>
+#else
+#include <pthread.h>
+#include <time.h>
+#include <unistd.h>
 #endif
 
 namespace sshd {
@@ -24,6 +28,9 @@ struct RegisteredThread {
     std::string label;
 #if defined(_WIN32)
     HANDLE handle = nullptr;
+#elif defined(__linux__)
+    clockid_t clock = 0;
+    std::uint64_t last_ns = 0;
 #else
     // A send right of its own, so the name stays valid (as a dead name) after the thread ends.
     mach_port_t port = MACH_PORT_NULL;
@@ -76,6 +83,10 @@ std::uint64_t currentThreadCycles() {
     ULONG64 cycles = 0;
     QueryThreadCycleTime(GetCurrentThread(), &cycles);
     return cycles;
+#elif defined(__linux__)
+    timespec ts{};
+    clock_gettime(CLOCK_THREAD_CPUTIME_ID, &ts);
+    return static_cast<std::uint64_t>(ts.tv_sec) * 1'000'000'000u + static_cast<std::uint64_t>(ts.tv_nsec);
 #else
     // Nanoseconds of CPU time; hostCyclesPerMs calibrates to about 1e6.
     return clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID);
@@ -97,6 +108,11 @@ void registerHostThreadCpu(std::string label) {
     if (handle == nullptr) return;
     RegisteredThread entry{label, handle};
     const auto host_tid = static_cast<unsigned long>(tid);
+#elif defined(__linux__)
+    clockid_t clock = 0;
+    if (pthread_getcpuclockid(pthread_self(), &clock) != 0) return;
+    RegisteredThread entry{label, clock};
+    const auto host_tid = static_cast<unsigned long>(gettid());
 #else
     RegisteredThread entry{label, mach_thread_self()};
     std::uint64_t tid = 0;
@@ -125,6 +141,17 @@ std::vector<HostThreadCpu> hostThreadCpuSnapshot() {
         const double cpu_us = cycles_per_ms > 0.0 ? static_cast<double>(cycles) / cycles_per_ms * 1000.0 : 0.0;
         out.push_back({thread.label, static_cast<std::uint64_t>(cpu_us)});
     }
+#elif defined(__linux__)
+    (void)cycles_per_ms;  // the times are nanoseconds already
+    for (RegisteredThread& thread : reg.threads) {
+        // Fails once the thread has ended; the figure then stays at its final value.
+        timespec ts{};
+        if (clock_gettime(thread.clock, &ts) == 0) {
+            thread.last_ns =
+                    static_cast<std::uint64_t>(ts.tv_sec) * 1'000'000'000u + static_cast<std::uint64_t>(ts.tv_nsec);
+        }
+        out.push_back({thread.label, thread.last_ns / 1000});
+    }
 #else
     (void)cycles_per_ms;  // the times are nanoseconds already
     for (RegisteredThread& thread : reg.threads) {
@@ -148,6 +175,10 @@ std::uint64_t processCpuUs() {
     ULONG64 cycles = 0;
     if (cycles_per_ms <= 0.0 || !QueryProcessCycleTime(GetCurrentProcess(), &cycles)) return 0;
     return static_cast<std::uint64_t>(static_cast<double>(cycles) / cycles_per_ms * 1000.0);
+#elif defined(__linux__)
+    timespec ts{};
+    clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &ts);
+    return static_cast<std::uint64_t>(ts.tv_sec) * 1'000'000u + static_cast<std::uint64_t>(ts.tv_nsec) / 1000u;
 #else
     return clock_gettime_nsec_np(CLOCK_PROCESS_CPUTIME_ID) / 1000;
 #endif

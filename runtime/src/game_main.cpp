@@ -27,6 +27,8 @@
 #include "audio/wasapi_output.h"
 #elif defined(__APPLE__)
 #include "audio/coreaudio_output.h"
+#elif defined(__linux__)
+#include "audio/sdl_output.h"
 #endif
 #include "audio/wav_file.h"
 #include "core/boot.h"
@@ -53,6 +55,8 @@
 #include "input/gameinput_backend.h"
 #elif defined(__APPLE__)
 #include "input/gamecontroller_backend.h"
+#elif defined(__linux__)
+#include "input/sdl_gamepad_backend.h"
 #endif
 #include "input/gamepad_hub.h"
 #include "input/keyboard_pad.h"
@@ -640,6 +644,8 @@ void configureAudio(const sshd::GameOptions& opt) {
     if (opt.audio == sshd::kHostAudioOutput) config.make_output = [] { return sshd::makeWasapiOutput(); };
 #elif defined(__APPLE__)
     if (opt.audio == sshd::kHostAudioOutput) config.make_output = [] { return sshd::makeCoreAudioOutput(); };
+#elif defined(__linux__)
+    if (opt.audio == sshd::kHostAudioOutput) config.make_output = [] { return sshd::makeSdlAudioOutput(); };
 #endif
     config.dump = opt.audio_dump;
     sshd::configureAudioEngine(std::move(config));
@@ -1017,6 +1023,17 @@ int main(int argc, char** argv) {
         sshd::startGamepadHub(
                 []() -> std::expected<std::shared_ptr<sshd::GamepadBackend>, std::string> {
                     return sshd::makeGameControllerBackend();
+                },
+                sshd::padUsesGamepad(opt.pad) ? keyboard : nullptr,
+                {.is_foreground = sshd::processOwnsForegroundWindow,
+                 .detect_steam = sshd::detectSteamContext,
+                 .probe = opt.pad_probe});
+    }
+#elif defined(__linux__)
+    if (sshd::padUsesGamepad(opt.pad) || opt.pad_probe) {
+        sshd::startGamepadHub(
+                []() -> std::expected<std::shared_ptr<sshd::GamepadBackend>, std::string> {
+                    return sshd::makeSdlGamepadBackend();
                 },
                 sshd::padUsesGamepad(opt.pad) ? keyboard : nullptr,
                 {.is_foreground = sshd::processOwnsForegroundWindow,

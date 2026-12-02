@@ -17,8 +17,15 @@
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
-#else
+#elif defined(__APPLE__)
 #include <os/os_sync_wait_on_address.h>
+#else
+#include <immintrin.h>
+#include <climits>
+#include <ctime>
+#include <linux/futex.h>
+#include <sys/syscall.h>
+#include <unistd.h>
 #endif
 
 #include "core/log.h"
@@ -59,6 +66,8 @@ void cpuRelax() {
 void wakeAll(std::atomic<std::uint32_t>& word) {
 #if defined(_WIN32)
     WakeByAddressAll(&word);
+#elif defined(__linux__)
+    syscall(SYS_futex, reinterpret_cast<std::uint32_t*>(&word), FUTEX_WAKE_PRIVATE, INT_MAX, nullptr, nullptr, 0);
 #else
     os_sync_wake_by_address_all(&word, sizeof(std::uint32_t), OS_SYNC_WAKE_BY_ADDRESS_NONE);
 #endif
@@ -70,6 +79,11 @@ void waitWhileEqual(std::atomic<std::uint32_t>& word, std::uint32_t expected, st
 #if defined(_WIN32)
     const DWORD wait_ms = static_cast<DWORD>(std::min<std::int64_t>(timeout_ms, INFINITE - 1));
     WaitOnAddress(&word, &expected, sizeof(expected), wait_ms);
+#elif defined(__linux__)
+    timespec timeout{};
+    timeout.tv_sec = static_cast<time_t>(timeout_ms / 1000);
+    timeout.tv_nsec = static_cast<long>((timeout_ms % 1000) * 1'000'000);
+    syscall(SYS_futex, reinterpret_cast<std::uint32_t*>(&word), FUTEX_WAIT_PRIVATE, expected, &timeout, nullptr, 0);
 #else
     const auto timeout_ns = static_cast<std::uint64_t>(timeout_ms) * 1'000'000u;
     os_sync_wait_on_address_with_timeout(&word, expected, sizeof(std::uint32_t), OS_SYNC_WAIT_ON_ADDRESS_NONE,

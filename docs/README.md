@@ -6,6 +6,7 @@ parameter and describe how the project works:
 | File | Contents |
 | --- | --- |
 | [building.md](building.md) | Every `tools/build.ps1` and `tools/build.sh` parameter, the CMake variables, the macOS toolchain and the commands for test builds |
+| [linux.md](linux.md) | The unofficial native Linux build: requirements, build, play, where data goes, and differences from the other platforms |
 | [runtime-options.md](runtime-options.md) | Every `sshd_game` option, exit codes and stop lines, and example runs by purpose |
 | [status.md](status.md) | How far a run gets and what is not implemented |
 | [getting-files.md](getting-files.md) | Input requirements and how the command-line builder handles user-supplied files |

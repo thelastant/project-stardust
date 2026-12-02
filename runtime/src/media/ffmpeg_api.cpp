@@ -235,6 +235,8 @@ std::expected<FfmpegApi, std::string> loadFrom(const std::filesystem::path& dir)
 std::string ffmpegLibraryFileName(std::string_view stem, unsigned major) {
 #if defined(_WIN32)
     return std::format("{}-{}.dll", stem, major);
+#elif defined(__linux__)
+    return std::format("lib{}.so.{}", stem, major);
 #else
     return std::format("lib{}.{}.dylib", stem, major);
 #endif
