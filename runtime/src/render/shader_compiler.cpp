@@ -73,7 +73,27 @@ void writeCache(const std::filesystem::path& path, const std::vector<std::uint32
     if (ec) std::filesystem::remove(temp, ec);
 }
 
+// One compiler for the whole process. Creating a shaderc::Compiler initialises glslang (its built-in
+// symbol tables) and destroying the last one tears that down again, which costs about 45 ms; a compiler
+// per call paid it on every shader a draw met for the first time, a visible hitch each time. shaderc's
+// compiler may be used from several threads at once.
+const shaderc::Compiler& sharedCompiler() {
+    static const shaderc::Compiler* const compiler = new shaderc::Compiler;  // never destroyed
+    return *compiler;
+}
+
 }  // namespace
+
+void warmShaderCompiler() {
+    shaderc::CompileOptions options;
+    options.SetTargetEnvironment(shaderc_target_env_vulkan, shaderc_env_version_vulkan_1_3);
+    // Compiling once builds glslang's per-stage built-in tables for the two stages draws use.
+    sharedCompiler().CompileGlslToSpv("#version 450\nvoid main() { gl_Position = vec4(0.0); }\n",
+                                      shaderc_glsl_vertex_shader, "warm.vert", options);
+    sharedCompiler().CompileGlslToSpv(
+            "#version 450\nlayout(location = 0) out vec4 c;\nvoid main() { c = vec4(0.0); }\n",
+            shaderc_glsl_fragment_shader, "warm.frag", options);
+}
 
 void setShaderCacheDir(const std::filesystem::path& dir) {
     std::lock_guard lock(g_mutex);
@@ -101,7 +121,7 @@ std::expected<std::vector<std::uint32_t>, std::string> compileGlsl(ShaderStage s
         }
     }
 
-    shaderc::Compiler compiler;
+    const shaderc::Compiler& compiler = sharedCompiler();
     shaderc::CompileOptions options;
     options.SetTargetEnvironment(shaderc_target_env_vulkan, shaderc_env_version_vulkan_1_3);
     options.SetTargetSpirv(shaderc_spirv_version_1_6);

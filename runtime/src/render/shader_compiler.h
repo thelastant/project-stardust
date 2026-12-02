@@ -25,6 +25,10 @@ struct ShaderCompilerStats {
 };
 ShaderCompilerStats shaderCompilerStats();
 
+// Sets up the shared compiler and glslang's built-in tables (tens of milliseconds) so that the first
+// shader a draw needs does not pay for it. Any thread; the renderer calls it on a background thread.
+void warmShaderCompiler();
+
 // Compiles GLSL 4.50 to SPIR-V 1.6 for Vulkan 1.3 without optimisation. The result is cached as
 // <cache_dir>/<stage>_<cache_key>_<hash of glsl>_<kTranslatorVersion>.spv. The GLSL hash means
 // different texts never share a file, even under the same cache_key (which stays in the name for

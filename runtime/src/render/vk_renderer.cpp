@@ -12,6 +12,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -336,6 +337,8 @@ static std::string dlaaGap(const VkContext& context) {
 
 RsxRenderer::RsxRenderer(VkContext& context, RenderOptions options) : context_(context), options_(std::move(options)) {
     if (!options_.shader_cache.empty()) setShaderCacheDir(options_.shader_cache);
+    // Off the boot path: the game's first draws come seconds later.
+    std::thread([] { warmShaderCompiler(); }).detach();
     dumper_ = std::make_unique<FrameDumper>();
     if (options_.resolution_scale < 1 || options_.resolution_scale > kMaxResolutionScale) {
         fail(std::format("resolution scale {} is outside 1..{}", options_.resolution_scale, kMaxResolutionScale));
